@@ -15,7 +15,7 @@ export function formatDualCurrency(usd: number): string {
   return `${formatUSD(usd)} ≈ ${formatTZS(usd)}`;
 }
 
-export const ACTIVATION_URL = 'https://moxeraagencies.com/register?ref=Cp3';
+export const ACTIVATION_URL = 'https://tenomixx.com/r/9398D28H';
 export const WHATSAPP_PHONE = '0766467508';
 export const WHATSAPP_INTERNATIONAL = '255766467508';
 

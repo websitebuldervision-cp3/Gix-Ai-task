@@ -131,7 +131,7 @@ export interface PlatformSettings {
   minWithdrawalUSD: number; // default: 10.0
   activationFeeTZS: number; // default: 16000
   supportPhone: string; // default: '0766467508'
-  activationUrl: string; // 'https://moxeraagencies.com/register?ref=Cp3'
+  activationUrl: string; // 'https://tenomixx.com/r/9398D28H'
   announcement?: LocalizedText;
 }
 
