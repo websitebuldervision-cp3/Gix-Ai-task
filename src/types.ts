@@ -129,7 +129,7 @@ export interface PlatformSettings {
   chatDurationEligibleSeconds: number; // default: 60 (1 minute)
   rewardPerMinuteUSD: number; // default: 0.50
   minWithdrawalUSD: number; // default: 10.0
-  activationFeeTZS: number; // default: 16000
+  activationFeeTZS: number; // default: 13500
   supportPhone: string; // default: '0766467508'
   activationUrl: string; // 'https://tenomixx.com/r/9398D28H'
   announcement?: LocalizedText;

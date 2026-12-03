@@ -33,6 +33,9 @@ import {
 // ==========================================
 // 1. HELPERS & STORAGE
 // ==========================================
+const PERSISTENT_BALANCE_KEY = 'gix_persistent_pending_balance_v1';
+const PERSISTENT_HISTORY_KEY = 'gix_persistent_earnings_history_v1';
+
 const getTodayKey = () => {
   const d = new Date();
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -49,8 +52,29 @@ const getStoredPaidIds = (): string[] => {
 
 const getStoredBalance = (): number => {
   try {
-    const raw = localStorage.getItem(`gix_bal_${getTodayKey()}`);
-    return raw ? JSON.parse(raw) : 0;
+    const persistentRaw = localStorage.getItem(PERSISTENT_BALANCE_KEY);
+    if (persistentRaw !== null) {
+      const parsed = JSON.parse(persistentRaw);
+      if (typeof parsed === 'number' && !isNaN(parsed)) {
+        return parsed;
+      }
+    }
+
+    // Migrate any balance saved under previous date-based keys so nothing is lost
+    let migrated = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('gix_bal_')) {
+        const val = JSON.parse(localStorage.getItem(key) || '0');
+        if (typeof val === 'number' && !isNaN(val)) {
+          migrated += val;
+        }
+      }
+    }
+    if (migrated > 0) {
+      localStorage.setItem(PERSISTENT_BALANCE_KEY, JSON.stringify(migrated));
+    }
+    return migrated;
   } catch {
     return 0;
   }
@@ -190,8 +214,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   closeNotifModal: () => set({ notifModalOpen: false }),
 
   openChat: (foreigner) => {
-    // Open the register modal mentioning the foreigner's name and payout amount directly
-    set({ registerOpen: true, selectedForeigner: foreigner, chatModalOpen: false });
+    if (get().paidForeignerIds.includes(foreigner.id)) {
+      set({ paidAlertForeigner: foreigner });
+      return;
+    }
+    set({
+      activeChatForeigner: foreigner,
+      chatModalOpen: true,
+      registerOpen: false,
+      selectedForeigner: null,
+    });
   },
 
   closeChat: () => set({ chatModalOpen: false, activeChatForeigner: null }),
@@ -207,7 +239,20 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       try {
         localStorage.setItem(`gix_paid_${getTodayKey()}`, JSON.stringify(newPaid));
-        localStorage.setItem(`gix_bal_${getTodayKey()}`, JSON.stringify(newBalance));
+        localStorage.setItem(PERSISTENT_BALANCE_KEY, JSON.stringify(newBalance));
+        const prevHistory = JSON.parse(localStorage.getItem(PERSISTENT_HISTORY_KEY) || '[]');
+        const nextHistory = [
+          {
+            id: `${foreigner.id}_${Date.now()}`,
+            foreignerId: foreigner.id,
+            foreignerName: foreigner.name,
+            amountTsh: foreigner.ratePerChat,
+            date: new Date().toISOString(),
+            status: 'PENDING',
+          },
+          ...(Array.isArray(prevHistory) ? prevHistory : []),
+        ].slice(0, 100);
+        localStorage.setItem(PERSISTENT_HISTORY_KEY, JSON.stringify(nextHistory));
       } catch {}
 
       return {
@@ -292,8 +337,8 @@ function Navbar() {
             >
               <Wallet size={14} className="text-[#22c55e] shrink-0" />
               <div className="flex flex-col text-left">
-                <span className="text-[7px] uppercase tracking-wider text-gray-400 font-bold leading-none">
-                  Salio Lako
+                <span className="text-[7px] uppercase tracking-wider text-amber-400 font-bold leading-none">
+                  Salio (Pending)
                 </span>
                 <span className="text-[11px] sm:text-xs font-black text-[#22c55e] leading-tight">
                   TZS {balance.toLocaleString()}
@@ -414,7 +459,7 @@ function Navbar() {
                     className="w-full text-left px-3.5 py-2.5 rounded-xl bg-[#151d33] border border-gray-800 text-xs font-bold text-white hover:border-[#00E5FF] flex items-center gap-2.5 cursor-pointer block"
                   >
                     <UserPlus size={15} className="text-[#ec4899]" />
-                    <span>Fungua Account (16,000 Tsh)</span>
+                    <span>Fungua Account (13,500 Tsh)</span>
                   </a>
 
                   <a
@@ -437,6 +482,75 @@ function Navbar() {
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+function TopStatsSection() {
+  const balance = useAppStore((s) => s.balance);
+  const openWithdraw = useAppStore((s) => s.openWithdraw);
+
+  return (
+    <section aria-label="Muhtasari wa Mapato" className="w-full bg-[#0b0b12] pt-2.5 pb-1 px-3">
+      <div className="max-w-xl mx-auto">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 items-stretch">
+          {/* Card 1: NET PROFIT */}
+          <div className="rounded-2xl bg-[#10162c] border border-[#233059] p-2.5 sm:p-4 flex flex-col items-center justify-center text-center shadow-lg">
+            <span className="text-[9px] sm:text-xs font-semibold tracking-wider text-slate-400 uppercase leading-tight">
+              NET PROFIT
+            </span>
+            <span className="text-[13px] sm:text-lg font-extrabold text-white font-mono mt-1 sm:mt-1.5 tabular-nums tracking-tight">
+              TZS {balance.toLocaleString()}
+            </span>
+          </div>
+
+          {/* Card 2: BALANCE + Toa Pesa */}
+          <div className="rounded-2xl bg-[#10162c] border border-[#233059] p-2.5 sm:p-4 flex flex-col items-center justify-center text-center shadow-lg">
+            <span className="text-[9px] sm:text-xs font-semibold tracking-wider text-slate-400 uppercase leading-tight">
+              BALANCE
+            </span>
+            <span className="text-[13px] sm:text-lg font-extrabold text-[#22d3ee] font-mono mt-0.5 sm:mt-1 tabular-nums tracking-tight">
+              TZS {balance.toLocaleString()}
+            </span>
+            {balance > 0 && (
+              <span className="text-[8px] sm:text-[9px] font-bold text-amber-400 uppercase tracking-wider mt-0.5">
+                PENDING
+              </span>
+            )}
+            <button
+              id="top-toa-pesa-btn"
+              type="button"
+              onClick={openWithdraw}
+              className="mt-2 w-full py-1.5 sm:py-2 px-2 rounded-xl bg-[#ec1c5b] hover:bg-[#f42b68] active:scale-95 text-white font-bold text-[11px] sm:text-xs transition shadow-[0_2px_14px_rgba(236,28,91,0.45)] cursor-pointer"
+            >
+              Toa Pesa
+            </button>
+          </div>
+
+          {/* Card 3: WITHDRAWAL */}
+          <div className="rounded-2xl bg-[#10162c] border border-[#233059] p-2.5 sm:p-4 flex flex-col items-center justify-center text-center shadow-lg">
+            <span className="text-[9px] sm:text-xs font-semibold tracking-wider text-slate-400 uppercase leading-tight">
+              WITHDRAWAL
+            </span>
+            <span className="text-[13px] sm:text-lg font-extrabold text-white font-mono mt-1 sm:mt-1.5 tabular-nums tracking-tight">
+              TZS 0
+            </span>
+          </div>
+        </div>
+
+        {balance > 0 && (
+          <button
+            type="button"
+            onClick={openWithdraw}
+            className="mt-2 w-full py-1.5 px-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-amber-300 text-[10px] sm:text-[11px] font-semibold flex items-center justify-center gap-1.5 hover:bg-amber-500/15 transition cursor-pointer"
+          >
+            <Lock size={11} className="text-amber-400 shrink-0" />
+            <span>
+              Malipo yako yote (TZS {balance.toLocaleString()}) yapo <strong>PENDING</strong> — Fungua account kutoa pesa
+            </span>
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -506,68 +620,42 @@ function HeroSection() {
   };
 
   return (
-    <section className="w-full bg-[#0b0b12] pt-2 pb-1.5 px-3">
-      <div className="max-w-md mx-auto flex flex-col items-center">
-        {/* Centered Direct INSTALL APP Button */}
-        <div className="mb-1.5">
+    <section className="w-full bg-[#0b0b12] pt-1.5 pb-2 px-3">
+      <div className="max-w-xl mx-auto">
+        <div className="grid grid-cols-2 gap-2 items-center">
+          {/* Left: INSTALL APP */}
           <button
             id="install-app-btn"
             onClick={handleInstallApp}
             disabled={installing}
-            className="flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#7928CA] via-[#6C3BFF] to-[#0070F3] text-white text-[10px] sm:text-[11px] font-black shadow-[0_0_12px_rgba(121,40,202,0.45)] hover:shadow-[0_0_18px_rgba(121,40,202,0.7)] hover:scale-105 active:scale-95 transition-all uppercase tracking-wider cursor-pointer border border-white/20 disabled:opacity-75"
+            className="w-full py-2.5 px-2 sm:px-3 rounded-xl bg-gradient-to-r from-[#7928CA] via-[#6C3BFF] to-[#0070F3] text-white text-[10px] sm:text-xs font-black shadow-[0_0_12px_rgba(121,40,202,0.45)] hover:shadow-[0_0_18px_rgba(121,40,202,0.7)] active:scale-95 transition-all uppercase tracking-wide flex items-center justify-center gap-1.5 cursor-pointer border border-white/20 disabled:opacity-75"
           >
-            <span className="text-xs">{isInstalled ? '✓' : '📥'}</span>
-            <span>{isInstalled ? 'APP IPO KWENYE SIMU' : installing ? 'INAPAKUA...' : 'INSTALL APP'}</span>
+            <span className="text-xs shrink-0">{isInstalled ? '✓' : '📥'}</span>
+            <span className="truncate">{isInstalled ? 'APP IPO KWENYE SIMU' : installing ? 'INAPAKUA...' : 'INSTALL APP'}</span>
           </button>
+
+          {/* Right: FUNGUA ACCOUNT HAPA */}
+          <a
+            id="gusa-hapa-fungua-account-main-btn"
+            href={REG_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-2.5 px-2 sm:px-3 rounded-xl bg-gradient-to-r from-[#ec4899] via-pink-600 to-[#ec4899] text-white font-black text-[10px] sm:text-xs shadow-[0_0_16px_rgba(236,72,153,0.6)] hover:shadow-[0_0_22px_#ec4899] active:scale-95 transition-all uppercase tracking-wide flex items-center justify-center gap-1 cursor-pointer border border-white/20 text-center"
+          >
+            <span className="text-xs shrink-0">↗</span>
+            <span className="truncate font-black">FUNGUA ACCOUNT HAPA</span>
+          </a>
         </div>
 
         {installedNotice && (
           <motion.div
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mb-1.5 p-1.5 bg-[#102319] border border-emerald-500/60 rounded-xl text-center text-[11px] text-emerald-300 font-bold shadow-lg"
+            className="mt-1.5 p-1.5 bg-[#102319] border border-emerald-500/60 rounded-xl text-center text-[11px] text-emerald-300 font-bold shadow-lg"
           >
             {isInstalled ? '✓ App ipo kwenye simu yako kikamilifu!' : '✓ App inajiweka moja kwa moja kwenye simu yako!'}
           </motion.div>
         )}
-
-        {/* Main Glowing Hero Card */}
-        <div className="w-full rounded-2xl p-2.5 sm:p-3 bg-[#0d1424]/90 border border-[#00E5FF]/35 shadow-[0_0_20px_rgba(0,229,255,0.12)] backdrop-blur-xl relative">
-          {/* Main Headline */}
-          <div className="text-center">
-            <h2 className="text-xs sm:text-sm font-bold text-white leading-tight tracking-tight">
-              Anza Kuchat na Wazungu Mbalimbali na
-            </h2>
-            <div className="mt-0.5 flex items-center justify-center gap-1.5 text-sm sm:text-base font-black tracking-tight">
-              <span className="text-[#ec4899] drop-shadow-[0_0_10px_rgba(236,72,153,0.7)]">
-                Kulipwa
-              </span>
-              <span className="text-[#00E5FF] drop-shadow-[0_0_10px_rgba(0,229,255,0.7)]">
-                Hapo Hapo
-              </span>
-            </div>
-          </div>
-
-          {/* Sub-banner Highlight Box with teal border */}
-          <div className="my-1.5 p-1.5 sm:p-2 rounded-xl bg-[#09111e] border border-emerald-500/40 text-center">
-            <p className="text-[10px] sm:text-[11px] text-emerald-300 font-semibold leading-snug">
-              <span className="mr-1">💰</span>
-              Tengeneza kuanzia TSh 50,000/= na kuendelea kwa siku kwa kuchat na wazungu, fungua account yako uweze kuanza leo kwa 16,000 pekee
-            </p>
-          </div>
-
-          {/* Glowing Pink/Red Button: GUSA HAPA FUNGUA ACCOUNT (directed directly to link) */}
-          <div className="mt-1">
-            <a
-              id="gusa-hapa-fungua-account-main-btn"
-              href={REG_URL}
-              className="w-full py-2 sm:py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#ec4899] via-pink-600 to-[#ec4899] text-white font-black text-[11px] sm:text-xs shadow-[0_0_18px_rgba(236,72,153,0.7)] hover:shadow-[0_0_25px_#ec4899] hover:scale-[1.02] active:scale-95 transition-all uppercase tracking-wide flex items-center justify-center gap-1.5 cursor-pointer border border-white/20 block text-center"
-            >
-              <span className="text-xs">↗</span>
-              <span className="whitespace-nowrap font-black">GUSA HAPA FUNGUA ACCOUNT</span>
-            </a>
-          </div>
-        </div>
       </div>
     </section>
   );
@@ -654,12 +742,17 @@ function ForeignersSection() {
       {/* Unified 2 Columns on Mobile & Desktop - All 16 Foreigners Together */}
       <div className="grid grid-cols-2 gap-2 sm:gap-2.5 md:gap-3">
         {filtered.map((client) => {
+          const isPaid = paidForeignerIds.includes(client.id);
           return (
             <motion.div
               key={client.id}
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-2xl p-2 sm:p-2.5 border flex flex-col justify-between transition-all duration-200 shadow-md relative overflow-hidden group cursor-pointer bg-[#141424] border-[#6C3BFF]/30 hover:border-[#00E5FF]/60"
+              className={`rounded-2xl p-2 sm:p-2.5 border flex flex-col justify-between transition-all duration-200 shadow-md relative overflow-hidden group cursor-pointer bg-[#141424] ${
+                isPaid
+                  ? 'border-emerald-500/50 hover:border-emerald-400'
+                  : 'border-[#6C3BFF]/30 hover:border-[#00E5FF]/60'
+              }`}
               onClick={() => {
                 openChat(client);
               }}
@@ -668,7 +761,7 @@ function ForeignersSection() {
               <div className="flex items-center justify-between gap-1 mb-1">
                 <span className="inline-flex items-center gap-1 text-[8px] sm:text-[9px] font-bold text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 rounded-full">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>{client.badge || 'ONLINE'}</span>
+                  <span>{isPaid ? 'PENDING' : client.badge || 'ONLINE'}</span>
                 </span>
                 <span className="text-[8px] sm:text-[9px] text-gray-400 font-bold truncate">
                   {client.country}
@@ -719,10 +812,23 @@ function ForeignersSection() {
                     e.stopPropagation();
                     openChat(client);
                   }}
-                  className="w-full bg-gradient-to-r from-[#ec4899] via-pink-600 to-[#6C3BFF] py-1.5 sm:py-2 px-1 rounded-xl text-white font-black text-[10px] sm:text-xs flex items-center justify-center gap-1 hover:scale-[1.02] active:scale-95 transition shadow-[0_0_12px_#ec489960] hover:shadow-[0_0_18px_#ec4899] uppercase tracking-wide cursor-pointer border border-white/20"
+                  className={`w-full py-1.5 sm:py-2 px-1 rounded-xl text-white font-black text-[10px] sm:text-xs flex items-center justify-center gap-1 hover:scale-[1.02] active:scale-95 transition uppercase tracking-wide cursor-pointer border border-white/20 ${
+                    isPaid
+                      ? 'bg-gradient-to-r from-emerald-600 to-teal-700 shadow-[0_0_12px_rgba(16,185,129,0.4)]'
+                      : 'bg-gradient-to-r from-[#ec4899] via-pink-600 to-[#6C3BFF] shadow-[0_0_12px_#ec489960] hover:shadow-[0_0_18px_#ec4899]'
+                  }`}
                 >
-                  <MessageSquare size={12} className="shrink-0 animate-bounce" />
-                  <span className="whitespace-nowrap font-black">START CHAT</span>
+                  {isPaid ? (
+                    <>
+                      <CheckCircle2 size={12} className="shrink-0" />
+                      <span className="whitespace-nowrap font-black">UMELIPWA (PENDING)</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquare size={12} className="shrink-0 animate-bounce" />
+                      <span className="whitespace-nowrap font-black">START CHAT</span>
+                    </>
+                  )}
                 </button>
               </div>
             </motion.div>
@@ -808,7 +914,7 @@ function RegisterModal() {
         )}
 
         <p className="text-xs text-gray-300 mt-1 leading-relaxed px-1">
-          Ada ya usajili ni <span className="text-[#00E5FF] font-black text-sm">TZS 16,000</span> pekee na utaunganishwa moja kwa moja kuanza kuchat na kulipwa papo hapo!
+          Ada ya usajili ni <span className="text-[#00E5FF] font-black text-sm">TZS 13,500</span> pekee na utaunganishwa moja kwa moja kuanza kuchat na kulipwa papo hapo!
         </p>
 
         <div className="bg-[#0b0b12] p-2.5 rounded-xl border border-gray-800 my-2.5 text-left space-y-1.5 text-[11px] text-gray-300">
@@ -879,12 +985,12 @@ function PaidAlertModal() {
           UMEKWISHA LIPWA NA {foreigner.name.toUpperCase()} LEO!
         </h3>
 
-        <div className="my-2.5 p-2 rounded-xl bg-[#09111c] border border-emerald-500/30 text-emerald-300 font-bold text-xs">
-          Malipo: TZS {foreigner.ratePerChat.toLocaleString()} tayari yapo kwenye salio lako!
+        <div className="my-2.5 p-2 rounded-xl bg-[#09111c] border border-amber-500/40 text-amber-300 font-bold text-xs">
+          Malipo: TZS {foreigner.ratePerChat.toLocaleString()} tayari yapo PENDING kwenye salio lako!
         </div>
 
         <p className="text-[11px] text-gray-300 leading-relaxed">
-          Kila mzungu analipa mara moja kwa siku. Unaweza kuchat na wazungu wengine wanaosubiri, au urudi kesho kwa zamu mpya ya {foreigner.name}.
+          Kila mzungu analipa mara moja kwa siku. Fungua account ili kutoa malipo yako yote yaliyopo PENDING, au chat na wazungu wengine kuongeza salio lako.
         </p>
 
         <div className="mt-4 flex flex-col gap-2">
@@ -960,7 +1066,7 @@ function WithdrawModal() {
           <div>
             <h3 className="text-base sm:text-lg font-black text-white leading-tight">TOA PESA KWENYE SIMU</h3>
             <p className="text-[11px] text-gray-400">
-              Salio Lako la Chat: <span className="text-[#22c55e] font-black text-sm">TZS {balance.toLocaleString()}</span>
+              Salio (PENDING): <span className="text-[#22d3ee] font-black text-sm">TZS {balance.toLocaleString()}</span> • Withdrawal: <span className="text-white font-bold">TZS 0</span>
             </p>
           </div>
         </div>
@@ -1249,6 +1355,7 @@ export default function App() {
         <Navbar />
 
         <main>
+          <TopStatsSection />
           <HeroSection />
           <ForeignersSection />
           <UsersCommentsSection />

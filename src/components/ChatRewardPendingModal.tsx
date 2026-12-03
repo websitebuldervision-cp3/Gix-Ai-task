@@ -68,7 +68,7 @@ export const ChatRewardPendingModal: React.FC<Props> = ({
         {/* Amount Box */}
         <div className="my-3 p-3 rounded-2xl bg-[#0b0f19] border border-[#00E5FF]/40 shadow-inner">
           <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">
-            Kiasi Ulicholipwa kwenye Chat Hii:
+            Malipo Uliyopata Kwenye Chat Hii (PENDING):
           </span>
           <div className="text-2xl sm:text-3xl font-black text-[#00E5FF] mt-0.5 tracking-tight">
             TZS {amountTsh.toLocaleString()}
@@ -83,10 +83,10 @@ export const ChatRewardPendingModal: React.FC<Props> = ({
           <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />
           <div>
             <span className="font-black text-amber-200 uppercase tracking-wide block">
-              Hali ya Malipo: PENDING
+              Hali ya Malipo: PENDING (Inahitaji Account)
             </span>
             <p className="text-[11px] text-gray-300 mt-0.5 leading-snug">
-              Malipo haya yapo <strong>PENDING (Jumla: TZS {totalPending.toLocaleString()})</strong>. Ili yaweze kuingia kwenye Salio la Kutoa (Withdrawal) na kuhamishiwa kwenye simu yako, unapaswa kufungua na ku-activate akaunti yako kwanza.
+              Malipo yote yanabaki <strong>PENDING (Salio Jumla: TZS {totalPending.toLocaleString()})</strong>. Ili pesa hizi ziweze kutolewa (Withdrawal) kwenda kwenye simu yako, unapaswa kufungua akaunti yako kwanza.
             </p>
           </div>
         </div>
@@ -99,7 +99,7 @@ export const ChatRewardPendingModal: React.FC<Props> = ({
           </div>
           <div className="flex items-center gap-1.5 text-emerald-400 font-semibold">
             <ShieldCheck size={13} className="shrink-0" />
-            <span>Ada ya usajili ni TZS 16,000 pekee na utaanza kutoa papo hapo</span>
+            <span>Ada ya usajili ni TZS 13,500 pekee na utaanza kutoa papo hapo</span>
           </div>
         </div>
 

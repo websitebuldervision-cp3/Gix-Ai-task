@@ -74,7 +74,7 @@ export const translations = {
       title: 'Uthibitisho wa Akaunti (Account Activation)',
       desc: 'Malipo yako ya kuchat na wageni yanaingia moja kwa moja kwenye PENDING BALANCE. Ili kuhamisha fedha kwenye AVAILABLE BALANCE na kuzitoa kwenye M-Pesa, Tigo Pesa au Airtel Money, unapaswa kufungua na ku-activate akaunti yako.',
       buttonText: '👉 GUSA HAPA KUFUNGUA ACCOUNT',
-      feeNotice: 'Gharama ya usajili rasmi: TZS 16,000 (Ada ya mara moja tu)',
+      feeNotice: 'Gharama ya usajili rasmi: TZS 13,500 (Ada ya mara moja tu)',
     },
     findPartners: {
       title: 'Tafuta Mwenzi wa Kuchat Naye',
@@ -251,7 +251,7 @@ export const translations = {
       title: 'Official Account Activation Notice',
       desc: 'Your chat earnings are credited directly to your PENDING BALANCE. To transfer funds to your AVAILABLE BALANCE and request instant mobile money or bank withdrawals, you need to open and activate your account.',
       buttonText: '👉 TAP HERE TO OPEN ACCOUNT',
-      feeNotice: 'Official Registration Fee: TZS 16,000 (One-time verification)',
+      feeNotice: 'Official Registration Fee: TZS 13,500 (One-time verification)',
     },
     findPartners: {
       title: 'Find a Chat Partner',

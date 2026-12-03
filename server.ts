@@ -220,7 +220,7 @@ const AFTERNOON_MESSAGES = [
 const EVENING_MESSAGES = [
   {
     title: '🌙 GIX CHATS',
-    body: 'Kamilisha session zako za kuchat leo. Fungua account yako kwa TZS 15,000 uweze kutoa malipo yako! 💰',
+    body: 'Kamilisha session zako za kuchat leo. Fungua account yako kwa TZS 13,500 uweze kutoa malipo yako! 💰',
   },
   {
     title: '💬 GIX CHATS',
@@ -381,7 +381,7 @@ interface PlatformSettingsBackend {
   chatDurationEligibleSeconds: number; // 60s
   rewardPerMinuteUSD: number; // $0.50
   minWithdrawalUSD: number; // $10.00
-  activationFeeTZS: number; // 15,000 TZS
+  activationFeeTZS: number; // 13,500 TZS
   supportPhone: string;
   activationUrl: string;
   announcement?: { en: string; sw: string };
@@ -392,7 +392,7 @@ const defaultSettings: PlatformSettingsBackend = {
   chatDurationEligibleSeconds: 60,
   rewardPerMinuteUSD: 0.50,
   minWithdrawalUSD: 10.0,
-  activationFeeTZS: 15000,
+  activationFeeTZS: 13500,
   supportPhone: '0624542565',
   activationUrl: 'https://tenomixx.com/r/9398D28H',
   announcement: {

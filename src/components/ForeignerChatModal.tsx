@@ -245,22 +245,21 @@ export const ForeignerChatModal: React.FC<Props> = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [secondsElapsed, setSecondsElapsed] = useState(0);
-  const [isTimerActive, setIsTimerActive] = useState(false);
   const [hasCompleted, setHasCompleted] = useState(false);
   const [userMessagesCount, setUserMessagesCount] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const completionTriggeredRef = useRef(false);
 
-  const TARGET_SECONDS = 60; // Max 1 minute (dakika 1 haizidi kamwe)
+  const REQUIRED_SMS = 5;
 
   // Initialize chat when opened with this foreigner
   useEffect(() => {
     if (isOpen && foreigner) {
-      setSecondsElapsed(0);
-      setIsTimerActive(false);
       setHasCompleted(false);
       setUserMessagesCount(0);
       setInputText('');
+      setIsTyping(false);
+      completionTriggeredRef.current = false;
 
       const initialTime = new Date().toLocaleTimeString('sw-TZ', {
         hour: '2-digit',
@@ -279,30 +278,6 @@ export const ForeignerChatModal: React.FC<Props> = ({
     }
   }, [isOpen, foreigner]);
 
-  // Once user sends at least 1 SMS, timer starts and runs continuously up to max 60s (1 min)
-  // When it hits 60s, it automatically finishes and pops up the payment modal!
-  useEffect(() => {
-    if (!isOpen || !isTimerActive || hasCompleted) return;
-
-    const interval = setInterval(() => {
-      setSecondsElapsed((prevSec) => {
-        const nextSec = prevSec + 1;
-        if (nextSec >= TARGET_SECONDS) {
-          // Haizidi dakika 1 kamwe: Inakamilisha na kutoa pop-up ya kulipwa mara moja!
-          setIsTimerActive(false);
-          setHasCompleted(true);
-          setTimeout(() => {
-            onCompleteChat(foreigner);
-          }, 300);
-          return TARGET_SECONDS;
-        }
-        return nextSec;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isOpen, isTimerActive, hasCompleted, foreigner, onCompleteChat]);
-
   // Auto-scroll to bottom of messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -312,7 +287,9 @@ export const ForeignerChatModal: React.FC<Props> = ({
 
   const handleSendMessage = () => {
     const text = inputText.trim();
-    if (!text) return;
+    if (!text || hasCompleted || userMessagesCount >= REQUIRED_SMS || completionTriggeredRef.current) {
+      return;
+    }
 
     const currentTime = new Date().toLocaleTimeString('sw-TZ', {
       hour: '2-digit',
@@ -326,21 +303,24 @@ export const ForeignerChatModal: React.FC<Props> = ({
       time: currentTime,
     };
 
+    const nextCount = userMessagesCount + 1;
     setMessages((prev) => [...prev, newUserMsg]);
     setInputText('');
-    setUserMessagesCount((c) => c + 1);
+    setUserMessagesCount(nextCount);
 
-    // KEY REQUIREMENT: mtu akituma sms moja tu mda uanze kusoma (isizidi dakika moja)
-    if (!isTimerActive) {
-      setIsTimerActive(true);
+    if (nextCount >= REQUIRED_SMS) {
+      completionTriggeredRef.current = true;
     }
 
-    // Fast, responsive typing delay (0.5s - 0.8s) for very short chats
+    // Fast, responsive typing delay (0.5s - 0.8s)
     setIsTyping(true);
     const typingDelay = 500 + Math.random() * 300;
 
     setTimeout(() => {
-      const matchedReply = getAccurateForeignerAnswer(text, foreigner);
+      const matchedReply =
+        nextCount >= REQUIRED_SMS
+          ? `Asante sana rafiki yangu! Tumemaliza mazungumzo yetu vizuri. Nimekutumia malipo yako ya TZS ${foreigner.ratePerChat.toLocaleString()} ($${foreigner.usdRate} USD) kwenye akaunti yako!`
+          : getAccurateForeignerAnswer(text, foreigner);
 
       const replyTime = new Date().toLocaleTimeString('sw-TZ', {
         hour: '2-digit',
@@ -357,18 +337,17 @@ export const ForeignerChatModal: React.FC<Props> = ({
       setMessages((prev) => [...prev, newReply]);
       setIsTyping(false);
 
-      // Auto-trigger completion after 3 short SMS exchanges or when 60s completes
-      if (userMessagesCount + 1 >= 3) {
+      // Complete chat and credit pending reward once 5 SMS have been sent
+      if (nextCount >= REQUIRED_SMS) {
+        setHasCompleted(true);
         setTimeout(() => {
-          setHasCompleted(true);
-          setIsTimerActive(false);
           onCompleteChat(foreigner);
-        }, 1400);
+        }, 1200);
       }
     }, typingDelay);
   };
 
-  const progressPercent = Math.min(100, Math.round((secondsElapsed / TARGET_SECONDS) * 100));
+  const progressPercent = Math.min(100, Math.round((userMessagesCount / REQUIRED_SMS) * 100));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md">
@@ -419,14 +398,14 @@ export const ForeignerChatModal: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Live Active Chat Timer & Status Banner */}
+        {/* 5 SMS Progress & Reward Banner */}
         <div className="bg-[#090d18] px-3.5 py-2 border-b border-gray-800/80 flex flex-col gap-1 text-[11px] shrink-0">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-gray-300">
-              <Clock size={13} className={isTimerActive ? 'text-emerald-400 animate-pulse' : 'text-amber-400'} />
-              <span>Muda Uliohesabiwa:</span>
-              <span className="font-mono font-bold text-white">
-                {Math.floor(secondsElapsed / 60).toString().padStart(2, '0')}:{(secondsElapsed % 60).toString().padStart(2, '0')} / 01:00
+              <Clock size={13} className="text-[#00E5FF]" />
+              <span>SMS Zilizotumwa:</span>
+              <span className="font-mono font-black text-white">
+                {userMessagesCount} / {REQUIRED_SMS}
               </span>
             </div>
 
@@ -434,7 +413,7 @@ export const ForeignerChatModal: React.FC<Props> = ({
               <span className="text-[10px] text-emerald-400 font-bold">
                 Malipo: TZS {foreigner.ratePerChat.toLocaleString()}
               </span>
-              <div className="w-14 h-1.5 rounded-full bg-gray-800 overflow-hidden">
+              <div className="w-16 h-1.5 rounded-full bg-gray-800 overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-[#00E5FF] to-[#ec4899] transition-all duration-300"
                   style={{ width: `${progressPercent}%` }}
@@ -443,17 +422,16 @@ export const ForeignerChatModal: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Real-time explanation: Timer starts when user sends first SMS */}
           <div className="flex items-center gap-1.5 text-[10px]">
-            {isTimerActive ? (
+            {userMessagesCount >= REQUIRED_SMS ? (
               <span className="text-emerald-400 flex items-center gap-1 font-semibold">
-                <PlayCircle size={11} className="animate-spin text-emerald-400" />
-                Muda unahesabu! (Isizidi dakika 1, inamaliza: {Math.max(0, TARGET_SECONDS - secondsElapsed)}s)
+                <PlayCircle size={11} className="text-emerald-400" />
+                Hongera! Umetuma SMS 5 — malipo yako yanaingizwa (Pending)...
               </span>
             ) : (
               <span className="text-amber-300 flex items-center gap-1 font-semibold">
                 <PauseCircle size={11} className="text-amber-400" />
-                Muda umesimama: Tuma SMS moja tu hapa chini ili muda uanze kusoma!
+                Tuma SMS {REQUIRED_SMS - userMessagesCount} zilizobaki kulipwa TZS {foreigner.ratePerChat.toLocaleString()} (Pending)
               </span>
             )}
           </div>
@@ -467,7 +445,7 @@ export const ForeignerChatModal: React.FC<Props> = ({
             <span className="text-[#00E5FF] font-bold truncate">{foreigner.topic}</span>
           </div>
           <span className="text-[9px] text-emerald-400 font-semibold shrink-0 ml-2">
-            SMS {userMessagesCount}/3
+            SMS {userMessagesCount}/{REQUIRED_SMS}
           </span>
         </div>
 
@@ -476,7 +454,7 @@ export const ForeignerChatModal: React.FC<Props> = ({
           <div className="text-center my-0.5">
             <span className="px-2 py-0.5 rounded-full bg-[#121829] border border-gray-800 text-[9px] text-gray-400 inline-flex items-center gap-1">
               <Shield size={9} className="text-emerald-400" />
-              Tuma ujumbe ili muda uhesabu na uweze kulipwa!
+              Tuma SMS 5 kukamilisha mazungumzo na kulipwa (Pending)!
             </span>
           </div>
 
@@ -535,13 +513,18 @@ export const ForeignerChatModal: React.FC<Props> = ({
             <input
               type="text"
               value={inputText}
+              disabled={hasCompleted || userMessagesCount >= REQUIRED_SMS}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Andika SMS fupi hapa (muda utaanza kuhesabu ukisend)..."
-              className="flex-1 bg-[#090d18] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#00E5FF] transition"
+              placeholder={
+                userMessagesCount >= REQUIRED_SMS
+                  ? 'SMS 5 zimekamilika! Inakamilisha malipo yako...'
+                  : `Andika SMS ya ${userMessagesCount + 1} kati ya 5 hapa...`
+              }
+              className="flex-1 bg-[#090d18] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#00E5FF] transition disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={!inputText.trim()}
+              disabled={!inputText.trim() || hasCompleted || userMessagesCount >= REQUIRED_SMS}
               className="p-2.5 rounded-xl bg-gradient-to-r from-[#00E5FF] to-[#6C3BFF] text-white disabled:opacity-40 disabled:cursor-not-allowed hover:scale-105 active:scale-95 transition shadow-[0_0_12px_rgba(0,229,255,0.4)] cursor-pointer"
             >
               <Send size={14} />
